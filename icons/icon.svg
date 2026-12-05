@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#181216"/>
+      <stop offset="50%" stop-color="#110d10"/>
+      <stop offset="100%" stop-color="#09090b"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="24%" cy="22%" r="62%">
+      <stop offset="0%" stop-color="#ff375f" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="#d9264e" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#ff375f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="80%" cy="78%" r="58%">
+      <stop offset="0%" stop-color="#ff9f43" stop-opacity="0.48"/>
+      <stop offset="55%" stop-color="#e15f41" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ff9f43" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="activeBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="68%" stop-color="#fff5f7"/>
+      <stop offset="100%" stop-color="#ff7a93" stop-opacity="0.65"/>
+    </linearGradient>
+    <linearGradient id="pillGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff4d6d"/>
+      <stop offset="100%" stop-color="#ff8a5b"/>
+    </linearGradient>
+    <filter id="softGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Full-bleed background for iOS / maskable -->
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#glow1)"/>
+  <rect width="512" height="512" fill="url(#glow2)"/>
+
+  <!-- Top subtle Dynamic Capsule silhouette -->
+  <rect x="166" y="74" width="180" height="40" rx="20" fill="rgba(255,255,255,0.10)" stroke="rgba(255,255,255,0.22)" stroke-width="2"/>
+  <circle cx="192" cy="94" r="10" fill="url(#pillGlow)"/>
+  <rect x="214" y="88" width="76" height="12" rx="6" fill="rgba(255,255,255,0.72)"/>
+  <rect x="306" y="86" width="5" height="16" rx="2.5" fill="#ff7a93"/>
+  <rect x="316" y="82" width="5" height="24" rx="2.5" fill="#ffffff"/>
+  <rect x="326" y="88" width="5" height="12" rx="2.5" fill="#ff9f43"/>
+
+  <!-- Layered Dynamic Lyrics bars (DoF blur -> crisp karaoke active -> faded next) -->
+  <!-- Previous faded line -->
+  <rect x="96" y="168" width="212" height="22" rx="11" fill="rgba(255,255,255,0.20)"/>
+
+  <!-- Active glowing karaoke line -->
+  <g filter="url(#softGlow)">
+    <rect x="96" y="220" width="320" height="36" rx="18" fill="url(#activeBar)"/>
+  </g>
+  <!-- Translation + Romaji accent sub-line -->
+  <rect x="96" y="274" width="236" height="16" rx="8" fill="rgba(255,232,238,0.68)"/>
+
+  <!-- Upcoming faded lines -->
+  <rect x="96" y="324" width="272" height="24" rx="12" fill="rgba(255,255,255,0.28)"/>
+  <rect x="96" y="370" width="184" height="20" rx="10" fill="rgba(255,255,255,0.14)"/>
+
+  <!-- Subtle play triangle emblem bottom-right -->
+  <circle cx="388" cy="382" r="38" fill="url(#pillGlow)" opacity="0.95"/>
+  <path d="M379 365 L407 382 L379 399 Z" fill="#ffffff"/>
+</svg>

@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>YTM 靈動歌詞 — YouTube Music 同步歌詞 PWA</title>
+  <meta name="description" content="免安裝 iPhone PWA 版 YouTube Music 靈動歌詞介面：支援單曲與歌單連結播放、LRCLIB 同步歌詞、自動繁體中文雙語翻譯與日韓華羅馬拼音、專輯封面流光景深與逐字卡拉 OK 輝光掃描。">
+
+  <!-- iOS PWA Full-Screen Standalone Meta -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="靈動歌詞">
+  <meta name="theme-color" content="#0b0a0e">
+  <meta name="format-detection" content="telephone=no">
+
+  <!-- Icons & Manifest (Relative paths for GitHub Pages subpath compatibility) -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+
+  <!-- Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <!-- Fluid Ambient Album Artwork Background -->
+  <div class="ambient-stage" aria-hidden="true">
+    <div class="ambient-art layer-a" id="ambient-art-a"></div>
+    <div class="ambient-art layer-b" id="ambient-art-b"></div>
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+    <div class="ambient-grain"></div>
+    <div class="ambient-vignette"></div>
+  </div>
+
+  <!-- Persistent YouTube IFrame Stage (Always rendered for iOS audio stability; floats as glass PiP when visible) -->
+  <div class="yt-pip-stage" id="yt-pip-stage" aria-label="YouTube 影片播放器">
+    <div class="yt-pip-header">
+      <span class="yt-pip-badge" id="yt-pip-badge">影片預覽</span>
+      <button type="button" class="yt-pip-close" id="btn-close-pip" aria-label="隱藏影片畫面">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="yt-pip-frame">
+      <div id="yt-player-mount"></div>
+    </div>
+    <p class="yt-pip-hint" id="yt-pip-hint" hidden>iPhone 瀏覽器需要您輕點上方影片一下以啟用音訊播放，播放後將自動收合</p>
+  </div>
+
+  <!-- Backdrop scrim when Dynamic Capsule or Sheets are open -->
+  <div class="overlay-scrim" id="overlay-scrim" hidden></div>
+
+  <!-- App Shell -->
+  <div class="app-shell" id="app-shell">
+    <!-- Top In-Page Expandable Dynamic Capsule -->
+    <header class="capsule-zone">
+      <div class="dynamic-capsule" id="dynamic-capsule" data-expanded="false">
+        <!-- Collapsed Pill Header (Always visible; tap to expand/collapse) -->
+        <div class="capsule-bar" id="capsule-bar" role="button" tabindex="0" aria-expanded="false" aria-controls="capsule-panel">
+          <div class="capsule-art-wrap" id="capsule-art-wrap">
+            <img class="capsule-art" id="capsule-art" src="./icons/icon-192.png" alt="專輯封面">
+          </div>
+          <div class="capsule-meta">
+            <div class="capsule-title" id="capsule-title">YTM 靈動歌詞</div>
+            <div class="capsule-sub" id="capsule-sub">輕點展開貼上 YouTube Music 連結</div>
+          </div>
+          <div class="capsule-right">
+            <div class="eq-bars" id="eq-bars" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
+            <span class="capsule-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </div>
+        </div>
+
+        <!-- Expandable Dynamic Capsule Body -->
+        <div class="capsule-panel" id="capsule-panel" aria-hidden="true">
+          <!-- Link Input Form -->
+          <form class="link-form" id="link-form" autocomplete="off">
+            <div class="link-input-wrap">
+              <input
+                type="url"
+                id="yt-url-input"
+                class="link-input"
+                placeholder="貼上 YouTube Music 單曲或歌單連結…"
+                inputmode="url"
+                enterkeyhint="go"
+                aria-label="YouTube Music 單曲或歌單連結"
+              >
+              <button type="button" class="btn-paste" id="btn-paste" title="從剪貼簿貼上並播放">貼上</button>
+            </div>
+            <div class="link-actions">
+              <button type="submit" class="btn-play-link" id="btn-submit-link">立即播放</button>
+              <button type="button" class="btn-add-queue" id="btn-add-queue" title="將連結加入待播清單">＋待播</button>
+            </div>
+          </form>
+
+          <!-- Capsule Tabs: Queue / Demos / Recent -->
+          <div class="capsule-tabs" role="tablist">
+            <button type="button" class="capsule-tab is-active" data-tab="queue" role="tab" aria-selected="true">
+              待播清單 <span class="tab-count" id="queue-count">0</span>
+            </button>
+            <button type="button" class="capsule-tab" data-tab="demos" role="tab" aria-selected="false">快速試聽</button>
+            <button type="button" class="capsule-tab" data-tab="history" role="tab" aria-selected="false">最近播放</button>
+          </div>
+
+          <!-- Tab: Playlist / Queue -->
+          <div class="capsule-tab-pane is-active" id="pane-queue" role="tabpanel">
+            <div class="track-list" id="queue-list">
+              <p class="list-empty">貼上 YouTube Music 歌單連結，或加入多首單曲建立待播清單</p>
+            </div>
+          </div>
+
+          <!-- Tab: Curated Multi-Language Demos -->
+          <div class="capsule-tab-pane" id="pane-demos" role="tabpanel" hidden>
+            <div class="demo-header-row">
+              <span class="demo-note">內建日 / 韓 / 華 / 英同步歌詞示範</span>
+              <button type="button" class="btn-demo-all" id="btn-play-demo-playlist">4 首歌單連播</button>
+            </div>
+            <div class="track-list" id="demo-list"></div>
+          </div>
+
+          <!-- Tab: Recent History -->
+          <div class="capsule-tab-pane" id="pane-history" role="tabpanel" hidden>
+            <div class="track-list" id="history-list">
+              <p class="list-empty">尚無最近播放紀錄</p>
+            </div>
+          </div>
+
+          <!-- Capsule Quick Utility Footer -->
+          <div class="capsule-footer">
+            <button type="button" class="cap-chip" id="btn-cap-video">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 9l5 3-5 3V9z" fill="currentColor" stroke="none"/></svg>
+              <span>影片畫面</span>
+            </button>
+            <button type="button" class="cap-chip" id="btn-cap-share">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v13" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>分享連結</span>
+            </button>
+            <button type="button" class="cap-chip" id="btn-cap-ios">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2" stroke-linecap="round"/></svg>
+              <span>加到主畫面</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Full-Screen Dynamic Lyrics Stage -->
+    <main class="lyrics-viewport" id="lyrics-viewport">
+      <!-- First-launch Welcome Hero (hidden once a track loads) -->
+      <section class="welcome-stage" id="welcome-stage" aria-label="歡迎使用 YTM 靈動歌詞">
+        <div class="welcome-card">
+          <img class="welcome-icon" src="./icons/icon-192.png" alt="YTM 靈動歌詞圖示" width="68" height="68">
+          <h1 class="welcome-heading">YouTube Music 靈動歌詞</h1>
+          <p class="welcome-desc">貼上單曲或歌單連結，即刻享受專輯流光景深、LRCLIB 逐字卡拉 OK 輝光、繁中雙語翻譯與日韓華羅馬拼音。</p>
+
+          <form class="welcome-form" id="welcome-form" autocomplete="off">
+            <input
+              type="url"
+              id="welcome-url-input"
+              class="welcome-input"
+              placeholder="貼上 music.youtube.com 單曲或歌單連結…"
+              inputmode="url"
+              enterkeyhint="go"
+              aria-label="貼上 YouTube Music 連結"
+            >
+            <div class="welcome-btn-row">
+              <button type="button" class="btn-glass-secondary" id="btn-welcome-paste">從剪貼簿貼上</button>
+              <button type="submit" class="btn-glass-primary">開始播放</button>
+            </div>
+          </form>
+
+          <div class="welcome-demos">
+            <div class="welcome-demos-head">
+              <span>一鍵體驗同步靈動歌詞</span>
+              <button type="button" class="link-text-btn" id="btn-welcome-playlist">全部連播 ▸</button>
+            </div>
+            <div class="welcome-demo-grid" id="welcome-demo-grid"></div>
+          </div>
+
+          <button type="button" class="ios-install-hint" id="btn-welcome-ios" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 14v5a2 2 0 002 2h12a2 2 0 002-2v-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>iPhone 使用 Safari「加入主畫面」享免安裝全螢幕體驗</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Scrollable Lyrics Stage -->
+      <div class="lyrics-scroll" id="lyrics-scroll" hidden>
+        <div class="lyrics-list" id="lyrics-list" aria-live="off"></div>
+      </div>
+
+      <!-- Floating "Back to current lyric" chip when user manually scrolls -->
+      <button type="button" class="resume-sync-pill" id="btn-resume-sync" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12l7 7 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>回到同步進度</span>
+      </button>
+
+      <!-- Floating non-intrusive iOS audio unlock chip -->
+      <button type="button" class="unlock-audio-pill" id="btn-unlock-audio" hidden>
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+        <span>點擊影片以啟用播放</span>
+      </button>
+
+      <!-- Floating Pure-Mode Restore Chip -->
+      <button type="button" class="pure-restore-btn" id="btn-exit-pure" hidden aria-label="顯示控制列">
+        顯示控制列
+      </button>
+    </main>
+
+    <!-- Floating Bottom Offset Popover -->
+    <section class="offset-popover" id="offset-popover" hidden aria-label="歌詞時間偏移微調">
+      <div class="offset-head">
+        <div>
+          <span class="offset-title">歌詞時間偏移</span>
+          <span class="offset-desc" id="offset-desc">目前與音樂同步</span>
+        </div>
+        <strong class="offset-readout" id="offset-readout">0.00s</strong>
+      </div>
+      <div class="offset-slider-row">
+        <span class="offset-edge">提早 -10s</span>
+        <input type="range" id="offset-slider" min="-10" max="10" step="0.05" value="0" aria-label="時間偏移秒數">
+        <span class="offset-edge">延後 +10s</span>
+      </div>
+      <div class="offset-step-row">
+        <button type="button" class="step-btn" data-delta="-0.5">-0.5s</button>
+        <button type="button" class="step-btn" data-delta="-0.1">-0.1s</button>
+        <button type="button" class="step-btn is-reset" id="btn-offset-reset">重置</button>
+        <button type="button" class="step-btn" data-delta="0.1">+0.1s</button>
+        <button type="button" class="step-btn" data-delta="0.5">+0.5s</button>
+      </div>
+    </section>
+
+    <!-- Bottom Floating Player Controls Dock -->
+    <footer class="player-dock" id="player-dock">
+      <!-- Progress Scrub Bar -->
+      <div class="scrub-section">
+        <div class="scrub-bar-wrap" id="scrub-bar-wrap" role="slider" tabindex="0" aria-label="播放進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="scrub-track">
+            <div class="scrub-fill" id="scrub-fill"></div>
+          </div>
+          <div class="scrub-thumb" id="scrub-thumb"></div>
+        </div>
+        <div class="time-row">
+          <span class="time-label" id="time-current">0:00</span>
+          <span class="lyrics-status-pill" id="lyrics-status-pill">待機中</span>
+          <span class="time-label" id="time-duration">0:00</span>
+        </div>
+      </div>
+
+      <!-- Main Transport Row -->
+      <div class="transport-row">
+        <button type="button" class="icon-btn" id="btn-loop" title="單曲循環" aria-label="切換單曲循環" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 014-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 01-4 4H3"/></svg>
+          <span class="loop-one-badge">1</span>
+        </button>
+
+        <div class="transport-center">
+          <button type="button" class="icon-btn btn-skip" id="btn-prev" title="上一首" aria-label="上一首">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          </button>
+
+          <button type="button" class="play-btn" id="btn-play" title="播放 / 暫停" aria-label="播放或暫停">
+            <svg class="ico-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+            <svg class="ico-pause" viewBox="0 0 24 24" fill="currentColor" hidden><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+          </button>
+
+          <button type="button" class="icon-btn btn-skip" id="btn-next" title="下一首" aria-label="下一首">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+          </button>
+        </div>
+
+        <button type="button" class="icon-btn" id="btn-pure-mode" title="純粹歌詞模式" aria-label="切換純粹全螢幕歌詞">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <!-- Feature Utility Chips Row -->
+      <div class="dock-tools">
+        <button type="button" class="tool-chip is-active" id="btn-toggle-trans" aria-pressed="true">譯 繁中</button>
+        <button type="button" class="tool-chip is-active" id="btn-toggle-romaji" aria-pressed="true">拼 拼音</button>
+        <button type="button" class="tool-chip" id="btn-open-offset" aria-expanded="false">±0.0s</button>
+        <button type="button" class="tool-chip" id="btn-open-lyrics-picker">歌詞源</button>
+        <button type="button" class="tool-chip" id="btn-open-settings" aria-label="顯示設定">設定</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Bottom Sheet: LRCLIB Manual Search & Lyrics Candidate Picker -->
+  <div class="modal-sheet" id="sheet-lyrics" role="dialog" aria-modal="true" aria-labelledby="sheet-lyrics-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="sheet-lyrics-title">切換 / 搜尋 LRCLIB 歌詞</h2>
+      <button type="button" class="sheet-close" data-close-sheet="sheet-lyrics" aria-label="關閉">完成</button>
+    </div>
+    <form class="sheet-search-form" id="lyrics-search-form">
+      <input type="search" id="lyrics-search-input" class="sheet-search-input" placeholder="輸入歌名或歌手名稱手動搜尋…" enterkeyhint="search">
+      <button type="submit" class="sheet-search-btn">搜尋</button>
+    </form>
+    <div class="sheet-scroll" id="lyrics-candidates-list">
+      <p class="list-empty">播放歌曲後將自動列出最匹配的 LRCLIB 同步歌詞版本</p>
+    </div>
+  </div>
+
+  <!-- Bottom Sheet: Appearance & Playback Settings -->
+  <div class="modal-sheet" id="sheet-settings" role="dialog" aria-modal="true" aria-labelledby="sheet-settings-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="sheet-settings-title">靈動歌詞外觀與設定</h2>
+      <button type="button" class="sheet-close" data-close-sheet="sheet-settings" aria-label="關閉">完成</button>
+    </div>
+    <div class="sheet-scroll settings-body">
+      <div class="setting-row">
+        <div class="setting-info">
+          <div class="setting-name">景深模糊 (Depth of Field)</div>
+          <div class="setting-sub">非演唱行自動虛化聚焦，滑動瀏覽時即時清晰</div>
+        </div>
+        <label class="ios-switch">
+          <input type="checkbox" id="opt-dof-blur" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <div class="setting-name">逐字卡拉 OK 輝光掃描</div>
+          <div class="setting-sub">60fps 流暢逐字光影推進與微浮動效果</div>
+        </div>
+        <label class="ios-switch">
+          <input type="checkbox" id="opt-karaoke" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <div class="setting-name">繁體中文雙語翻譯</div>
+          <div class="setting-sub">自動偵測日、韓、英等語言並翻譯為繁中</div>
+        </div>
+        <label class="ios-switch">
+          <input type="checkbox" id="opt-trans" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <div class="setting-name">日 / 韓 / 華羅馬拼音</div>
+          <div class="setting-sub">自動標註日文 Romaji、韓文羅馬拼音與漢語拼音</div>
+        </div>
+        <label class="ios-switch">
+          <input type="checkbox" id="opt-romaji" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <div class="setting-name">歌詞字體大小</div>
+          <div class="setting-sub">依螢幕尺寸調整主歌詞視覺比例</div>
+        </div>
+        <div class="segmented" id="opt-font-size" role="group" aria-label="歌詞字體大小">
+          <button type="button" data-size="sm">精巧</button>
+          <button type="button" data-size="md" class="is-active">標準</button>
+          <button type="button" data-size="lg">特大</button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <div class="setting-name">播放時保持螢幕恆亮</div>
+          <div class="setting-sub">使用 Wake Lock 避免唱到一半螢幕鎖定</div>
+        </div>
+        <label class="ios-switch">
+          <input type="checkbox" id="opt-wakelock" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <div class="setting-name">顯示迷你 YouTube 影片畫面</div>
+          <div class="setting-sub">檢視官方 MV 或於 iOS 上手動觸發播放</div>
+        </div>
+        <label class="ios-switch">
+          <input type="checkbox" id="opt-video-pip">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-actions">
+        <button type="button" class="btn-setting-action" id="btn-settings-ios">查看 iPhone 加入主畫面教學</button>
+        <button type="button" class="btn-setting-action is-danger" id="btn-clear-cache">清除翻譯與歷史快取</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Sheet: iOS Add-to-Home-Screen Full-Screen PWA Guide -->
+  <div class="modal-sheet" id="sheet-ios" role="dialog" aria-modal="true" aria-labelledby="sheet-ios-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="sheet-ios-title">iPhone 免安裝全螢幕 PWA 教學</h2>
+      <button type="button" class="sheet-close" data-close-sheet="sheet-ios" aria-label="關閉">知道了</button>
+    </div>
+    <div class="sheet-scroll ios-guide-body">
+      <p class="ios-guide-intro">只需 3 步驟加入主畫面，即可隱藏 Safari 網址列，以獨立 App 形態全螢幕使用靈動歌詞：</p>
+      <ol class="ios-steps">
+        <li>
+          <span class="step-num">1</span>
+          <div>
+            <strong>在 iPhone 使用 Safari 開啟本頁</strong>
+            <p>點選畫面正下方工具列的「分享」按鈕（方框加向上箭頭）。</p>
+          </div>
+        </li>
+        <li>
+          <span class="step-num">2</span>
+          <div>
+            <strong>選擇「加入主畫面」</strong>
+            <p>往下滑動分享選單，點擊「加入主畫面」並按右上角「新增」。</p>
+          </div>
+        </li>
+        <li>
+          <span class="step-num">3</span>
+          <div>
+            <strong>從主畫面啟動全螢幕靈動歌詞</strong>
+            <p>在 YouTube Music App 複製單曲或歌單連結，回到「靈動歌詞」點上方靈動膠囊「貼上」即可開唱！</p>
+          </div>
+        </li>
+      </ol>
+      <div class="ios-tip-box">
+        <strong>進階捷徑小技巧：</strong>
+        <span>本頁支援網址參數 <code>?url=連結</code>，您可建立 iOS「捷徑」直接將 YouTube Music 分享內容一鍵傳送到本 PWA 播放。</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Glass Toast -->
+  <div class="toast-host" id="toast-host" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
