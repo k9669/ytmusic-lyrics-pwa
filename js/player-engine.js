@@ -223,19 +223,47 @@ export class PlayerEngine {
   }
 
   /**
+   * Load an explicit list of tracks (e.g. from signed-in private/public YouTube playlist or Liked Music)
+   */
+  async loadCustomQueue(tracks, startIndex = 0) {
+    if (!Array.isArray(tracks) || tracks.length === 0) return;
+    if (!this.ready) await this.init();
+
+    this._clearAutoplayWatchdog();
+    this.cb.onAutoplayBlocked?.(false);
+
+    this.isNativePlaylist = false;
+    this.currentPlaylistId = '';
+    this.pendingFallbackVideoId = null;
+    this.queue = tracks.map((t) => ({
+      videoId: t.videoId,
+      title: t.title || '',
+      author: t.author || '',
+    }));
+    const idx = Math.max(0, Math.min(this.queue.length - 1, startIndex));
+    this.playQueueIndex(idx);
+  }
+
+  /**
    * Append a single track to the local queue (doesn't interrupt playback if already playing)
    */
-  async addToQueue(videoId) {
+  async addToQueue(videoId, meta = null) {
     if (!videoId) return;
     if (this.queue.some((q) => q.videoId === videoId)) {
       this.cb.onNotice?.('此曲目已在待播清單中');
       return;
     }
     this.isNativePlaylist = false;
-    this.queue.push({ videoId, title: '載入中…', author: '' });
+    this.queue.push({
+      videoId,
+      title: meta?.title || '載入中…',
+      author: meta?.author || '',
+    });
     this.cb.onQueueChange?.(this.queue, this.queueIndex);
     this.cb.onNotice?.('已加入待播清單');
-    await this._hydrateQueueItem(videoId);
+    if (!meta?.title) {
+      await this._hydrateQueueItem(videoId);
+    }
     if (!this.currentVideoId) {
       this.playQueueIndex(0);
     }

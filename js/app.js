@@ -6,6 +6,14 @@ import { parseYouTubeInput, buildShareUrl } from './url-parser.js';
 import { resolveBestThumbnail, extractPaletteFromImage, applyAmbientPalette } from './color-engine.js';
 import { parseTrackMetadata, searchLyricsForTrack, manualSearchLrclib, parseLyricsRecord } from './lrc-engine.js';
 import { enrichLyrics, hashLyricsKey } from './translate-engine.js';
+import {
+  YouTubeAccountClient,
+  getSavedClientId,
+  saveClientId,
+  isValidClientId,
+  getExpectedOrigin,
+  getExpectedRedirectUri,
+} from './youtube-auth.js';
 import { PlayerEngine } from './player-engine.js';
 import { LyricsRenderer } from './renderer.js';
 
@@ -65,6 +73,13 @@ let dragFraction = 0;
 let pipOpenedManually = false;
 let pipOpenedForAutoplay = false;
 
+// Account library runtime state
+let activeAccountSubtab = 'playlists';
+let accountPlaylists = [];
+let activePlaylistDetail = { id: '', title: '', tracks: [], nextPageToken: '' };
+let accountLiked = { tracks: [], nextPageToken: '', totalResults: 0 };
+let accountSearchResults = [];
+
 // DOM references
 const els = {
   capsule: document.getElementById('dynamic-capsule'),
@@ -85,6 +100,8 @@ const els = {
   welcomeForm: document.getElementById('welcome-form'),
   welcomeUrlInput: document.getElementById('welcome-url-input'),
   btnWelcomePaste: document.getElementById('btn-welcome-paste'),
+  btnWelcomeAccount: document.getElementById('btn-welcome-account'),
+  welcomeAccountLabel: document.getElementById('welcome-account-label'),
   welcomeDemoGrid: document.getElementById('welcome-demo-grid'),
   btnWelcomePlaylist: document.getElementById('btn-welcome-playlist'),
   btnWelcomeIos: document.getElementById('btn-welcome-ios'),
@@ -95,6 +112,31 @@ const els = {
   historyList: document.getElementById('history-list'),
   btnPlayDemoPlaylist: document.getElementById('btn-play-demo-playlist'),
 
+  tabAuthDot: document.getElementById('tab-auth-dot'),
+  accountSignedOut: document.getElementById('account-signed-out'),
+  accountSignedIn: document.getElementById('account-signed-in'),
+  btnPaneOpenAccount: document.getElementById('btn-pane-open-account'),
+  capAccountAvatar: document.getElementById('cap-account-avatar'),
+  capAccountName: document.getElementById('cap-account-name'),
+  btnAccountRefresh: document.getElementById('btn-account-refresh'),
+  btnAccountManage: document.getElementById('btn-account-manage'),
+  ytPlaylistsList: document.getElementById('yt-playlists-list'),
+  ytPlaylistDetail: document.getElementById('yt-playlist-detail'),
+  btnPlaylistBack: document.getElementById('btn-playlist-back'),
+  detailPlaylistTitle: document.getElementById('detail-playlist-title'),
+  btnDetailPlayAll: document.getElementById('btn-detail-play-all'),
+  ytPlaylistTracks: document.getElementById('yt-playlist-tracks'),
+  btnDetailMore: document.getElementById('btn-detail-more'),
+  likedCountNote: document.getElementById('liked-count-note'),
+  btnLikedPlayAll: document.getElementById('btn-liked-play-all'),
+  ytLikedList: document.getElementById('yt-liked-list'),
+  btnLikedMore: document.getElementById('btn-liked-more'),
+  ytMusicSearchForm: document.getElementById('yt-music-search-form'),
+  ytMusicSearchInput: document.getElementById('yt-music-search-input'),
+  ytSearchResults: document.getElementById('yt-search-results'),
+
+  btnCapAccount: document.getElementById('btn-cap-account'),
+  capAccountChipLabel: document.getElementById('cap-account-chip-label'),
   btnCapVideo: document.getElementById('btn-cap-video'),
   btnCapShare: document.getElementById('btn-cap-share'),
   btnCapIos: document.getElementById('btn-cap-ios'),
@@ -150,12 +192,42 @@ const els = {
   optFontSize: document.getElementById('opt-font-size'),
   optWakeLock: document.getElementById('opt-wakelock'),
   optVideoPip: document.getElementById('opt-video-pip'),
+  btnSettingsAccount: document.getElementById('btn-settings-account'),
   btnSettingsIos: document.getElementById('btn-settings-ios'),
   btnClearCache: document.getElementById('btn-clear-cache'),
+
+  sheetAccount: document.getElementById('sheet-account'),
+  sheetProfileCard: document.getElementById('sheet-profile-card'),
+  sheetProfileAvatar: document.getElementById('sheet-profile-avatar'),
+  sheetProfileName: document.getElementById('sheet-profile-name'),
+  sheetProfileSub: document.getElementById('sheet-profile-sub'),
+  btnSheetOpenLibrary: document.getElementById('btn-sheet-open-library'),
+  btnSheetCopySetupUrl: document.getElementById('btn-sheet-copy-setup-url'),
+  btnGoogleSignOut: document.getElementById('btn-google-signout'),
+  oauthForm: document.getElementById('oauth-form'),
+  googleClientIdInput: document.getElementById('google-client-id-input'),
+  btnGoogleSignIn: document.getElementById('btn-google-signin'),
+  btnGoogleSignInRedirect: document.getElementById('btn-google-signin-redirect'),
+  setupWizard: document.getElementById('setup-wizard'),
+  displayJsOrigin: document.getElementById('display-js-origin'),
+  displayRedirectUri: document.getElementById('display-redirect-uri'),
+  btnCopyOrigin: document.getElementById('btn-copy-origin'),
+  btnCopyRedirect: document.getElementById('btn-copy-redirect'),
 
   sheetIos: document.getElementById('sheet-ios'),
   toastHost: document.getElementById('toast-host'),
 };
+
+// Initialize Google / YouTube Account Client
+const hadRedirectToken = location.hash.includes('access_token=');
+const ytAccount = new YouTubeAccountClient({
+  onAuthChange: (signedIn) => {
+    updateAccountUI();
+    if (signedIn) {
+      loadActiveAccountSubtab(true);
+    }
+  },
+});
 
 // Initialize Lyrics Renderer
 const renderer = new LyricsRenderer(els.lyricsScroll, els.lyricsList, {
@@ -212,6 +284,8 @@ function bootstrap() {
   renderDemoLists();
   renderHistoryList();
   bindEvents();
+  bindAccountEvents();
+  initAccountStateOnBoot();
   detectIosSafariBanner();
   registerServiceWorker();
   player.init();
@@ -621,6 +695,20 @@ function setCapsuleExpanded(expanded) {
   syncScrimVisibility();
 }
 
+function switchCapsuleTab(target) {
+  document.querySelectorAll('.capsule-tab').forEach((t) => {
+    const active = t.dataset.tab === target;
+    t.classList.toggle('is-active', active);
+    t.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('.capsule-tab-pane').forEach((p) => {
+    p.hidden = p.id !== `pane-${target}`;
+  });
+  if (target === 'account' && ytAccount.isSignedIn()) {
+    loadActiveAccountSubtab(false);
+  }
+}
+
 function openSheet(sheetEl) {
   setCapsuleExpanded(false);
   closeOffsetPopover();
@@ -632,6 +720,7 @@ function openSheet(sheetEl) {
 function closeAllSheets(updateScrim = true) {
   els.sheetLyrics.hidden = true;
   els.sheetSettings.hidden = true;
+  els.sheetAccount.hidden = true;
   els.sheetIos.hidden = true;
   if (updateScrim) syncScrimVisibility();
 }
@@ -659,6 +748,7 @@ function syncScrimVisibility() {
     els.capsule.dataset.expanded === 'true' ||
     !els.sheetLyrics.hidden ||
     !els.sheetSettings.hidden ||
+    !els.sheetAccount.hidden ||
     !els.sheetIos.hidden ||
     !els.offsetPopover.hidden;
   els.scrim.hidden = !anyOpen;
@@ -767,17 +857,7 @@ function bindEvents() {
 
   // Capsule tabs
   document.querySelectorAll('.capsule-tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      const target = tab.dataset.tab;
-      document.querySelectorAll('.capsule-tab').forEach((t) => {
-        const active = t === tab;
-        t.classList.toggle('is-active', active);
-        t.setAttribute('aria-selected', String(active));
-      });
-      document.querySelectorAll('.capsule-tab-pane').forEach((p) => {
-        p.hidden = p.id !== `pane-${target}`;
-      });
-    });
+    tab.addEventListener('click', () => switchCapsuleTab(tab.dataset.tab));
   });
 
   // Link Forms (Capsule + Welcome)
@@ -1098,6 +1178,475 @@ function bindEvents() {
       setOffset(currentOffset - 0.1);
     } else if (e.key === ']') {
       setOffset(currentOffset + 0.1);
+    }
+  });
+}
+
+// ==========================================================================
+// Google / YouTube Account Hub (Playlists, Liked Music, Search & OAuth Wizard)
+// ==========================================================================
+
+function initAccountStateOnBoot() {
+  els.displayJsOrigin.textContent = getExpectedOrigin();
+  els.displayRedirectUri.textContent = getExpectedRedirectUri();
+
+  // Support 1-tap Client ID transfer URL (?client_id=...) for iPhone Home Screen PWA
+  const params = new URLSearchParams(location.search);
+  const urlCid = params.get('client_id');
+  if (urlCid && isValidClientId(urlCid)) {
+    saveClientId(urlCid);
+    params.delete('client_id');
+    const qs = params.toString();
+    try {
+      history.replaceState(null, '', `${location.pathname}${qs ? '?' + qs : ''}`);
+    } catch {
+      // ignore
+    }
+    showToast('已匯入 Google Client ID，可立即登入');
+  }
+
+  const savedCid = getSavedClientId();
+  if (savedCid) {
+    els.googleClientIdInput.value = savedCid;
+    els.setupWizard.open = false;
+  }
+
+  updateAccountUI();
+
+  if (ytAccount.isSignedIn()) {
+    ytAccount
+      .fetchMyProfile(false)
+      .then(() => updateAccountUI())
+      .catch(() => {});
+
+    if (hadRedirectToken) {
+      showToast('已成功連結 Google / YouTube 帳號！');
+      setCapsuleExpanded(true);
+      switchCapsuleTab('account');
+    }
+  }
+}
+
+function updateAccountUI() {
+  const signedIn = ytAccount.isSignedIn();
+  const profile = ytAccount.profile;
+  const name = profile?.title || '已連結 YouTube 帳號';
+  const avatar = profile?.avatar || './icons/icon-192.png';
+
+  els.tabAuthDot.hidden = !signedIn;
+  els.accountSignedOut.hidden = signedIn;
+  els.accountSignedIn.hidden = !signedIn;
+  els.sheetProfileCard.hidden = !signedIn;
+  els.oauthForm.hidden = signedIn;
+  els.btnCapAccount.classList.toggle('is-active', signedIn);
+  els.capAccountChipLabel.textContent = signedIn ? '已連結' : '帳號';
+
+  els.btnWelcomeAccount.classList.toggle('is-connected', signedIn);
+  els.welcomeAccountLabel.textContent = signedIn
+    ? `已連結：${name}（點擊開啟我的歌單與喜歡清單）`
+    : '連結 Google / YouTube 帳號（同步私人歌單・喜歡・搜歌）';
+
+  if (signedIn) {
+    els.capAccountName.textContent = name;
+    els.capAccountAvatar.src = avatar;
+    els.sheetProfileName.textContent = name;
+    els.sheetProfileAvatar.src = avatar;
+    els.sheetProfileSub.textContent = `授權有效中（約剩 ${ytAccount.getRemainingMinutes()} 分鐘）・可同步私人歌單與喜歡的音樂`;
+    els.setupWizard.open = false;
+  }
+}
+
+function switchAccountSubtab(subtab) {
+  activeAccountSubtab = subtab;
+  document.querySelectorAll('.subtab-btn').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.subtab === subtab);
+  });
+  document.querySelectorAll('.account-subpane').forEach((pane) => {
+    pane.hidden = pane.id !== `subpane-${subtab}`;
+  });
+  loadActiveAccountSubtab(false);
+}
+
+function loadActiveAccountSubtab(force = false) {
+  if (!ytAccount.isSignedIn()) return;
+  if (activeAccountSubtab === 'playlists') {
+    loadAccountPlaylists(force);
+  } else if (activeAccountSubtab === 'liked') {
+    loadAccountLiked(force, false);
+  }
+}
+
+async function loadAccountPlaylists(force = false) {
+  els.ytPlaylistDetail.hidden = true;
+  els.ytPlaylistsList.hidden = false;
+
+  if (!force && accountPlaylists.length > 0 && ytAccount.playlistsCache) {
+    renderAccountPlaylists();
+    return;
+  }
+
+  els.ytPlaylistsList.innerHTML = '<p class="list-empty">同步您的公開與私人歌單中…</p>';
+  try {
+    accountPlaylists = await ytAccount.fetchMyPlaylists({ force });
+    renderAccountPlaylists();
+  } catch (err) {
+    els.ytPlaylistsList.innerHTML = `<p class="list-empty">${escapeHtml(err.message || '讀取歌單失敗')}</p>`;
+    showToast(err.message || '讀取歌單失敗', 3600);
+  }
+}
+
+function renderAccountPlaylists() {
+  if (!accountPlaylists.length) {
+    els.ytPlaylistsList.innerHTML = '<p class="list-empty">此 YouTube 帳號尚未建立歌單，可切到「喜歡的音樂」或「搜尋歌曲」</p>';
+    return;
+  }
+  const privacyMap = {
+    private: { text: '私人', cls: 'is-private' },
+    unlisted: { text: '不公開', cls: '' },
+    public: { text: '公開', cls: '' },
+  };
+  els.ytPlaylistsList.innerHTML = accountPlaylists
+    .map((p, idx) => {
+      const priv = privacyMap[p.privacy] || privacyMap.public;
+      return `
+        <button type="button" class="track-item" data-yt-pl-idx="${idx}">
+          <div class="track-thumb-wrap">
+            <img class="track-thumb" src="${escapeHtml(p.thumb || './icons/icon-192.png')}" alt="" loading="lazy">
+          </div>
+          <div class="track-info">
+            <div class="track-name">${escapeHtml(p.title)}</div>
+            <div class="track-artist">${p.count} 首曲目</div>
+          </div>
+          <span class="privacy-badge ${priv.cls}">${priv.text}</span>
+        </button>
+      `;
+    })
+    .join('');
+}
+
+async function openPlaylistDetail(playlist, append = false) {
+  els.ytPlaylistsList.hidden = true;
+  els.ytPlaylistDetail.hidden = false;
+  els.detailPlaylistTitle.textContent = playlist.title;
+
+  if (!append) {
+    activePlaylistDetail = { id: playlist.id, title: playlist.title, tracks: [], nextPageToken: '' };
+    els.ytPlaylistTracks.innerHTML = '<p class="list-empty">載入歌單曲目中…</p>';
+    els.btnDetailMore.hidden = true;
+  }
+
+  try {
+    const res = await ytAccount.fetchPlaylistTracks(playlist.id, {
+      pageToken: append ? activePlaylistDetail.nextPageToken : '',
+    });
+    activePlaylistDetail.tracks = append
+      ? [...activePlaylistDetail.tracks, ...res.tracks]
+      : res.tracks;
+    activePlaylistDetail.nextPageToken = res.nextPageToken || '';
+    renderPlaylistDetailTracks();
+  } catch (err) {
+    els.ytPlaylistTracks.innerHTML = `<p class="list-empty">${escapeHtml(err.message || '載入曲目失敗')}</p>`;
+    showToast(err.message || '載入曲目失敗', 3600);
+  }
+}
+
+function renderPlaylistDetailTracks() {
+  const tracks = activePlaylistDetail.tracks;
+  if (!tracks.length) {
+    els.ytPlaylistTracks.innerHTML = '<p class="list-empty">此歌單目前沒有可嵌入播放的曲目</p>';
+    els.btnDetailMore.hidden = true;
+    return;
+  }
+  els.ytPlaylistTracks.innerHTML = tracks
+    .map((t, idx) => {
+      const meta = parseTrackMetadata(t.title, t.author);
+      return `
+        <button type="button" class="track-item" data-pl-track-idx="${idx}">
+          <div class="track-thumb-wrap">
+            <img class="track-thumb" src="${escapeHtml(t.thumb)}" alt="" loading="lazy">
+          </div>
+          <div class="track-info">
+            <div class="track-name">${escapeHtml(meta.cleanDisplayTitle)}</div>
+            <div class="track-artist">${escapeHtml(meta.cleanDisplayArtist)}</div>
+          </div>
+          <span class="track-tag">#${idx + 1}</span>
+        </button>
+      `;
+    })
+    .join('');
+  els.btnDetailMore.hidden = !activePlaylistDetail.nextPageToken;
+}
+
+async function loadAccountLiked(force = false, append = false) {
+  if (!force && !append && accountLiked.tracks.length > 0 && ytAccount.likedCache) {
+    renderAccountLiked();
+    return;
+  }
+  if (!append) {
+    els.ytLikedList.innerHTML = '<p class="list-empty">同步您的「喜歡的音樂」中…</p>';
+    els.btnLikedMore.hidden = true;
+  }
+
+  try {
+    const res = await ytAccount.fetchLikedTracks({
+      force,
+      pageToken: append ? accountLiked.nextPageToken : '',
+    });
+    accountLiked = {
+      tracks: append ? [...accountLiked.tracks, ...res.tracks] : res.tracks,
+      nextPageToken: res.nextPageToken || '',
+      totalResults: res.totalResults || res.tracks.length,
+    };
+    renderAccountLiked();
+  } catch (err) {
+    els.ytLikedList.innerHTML = `<p class="list-empty">${escapeHtml(err.message || '讀取喜歡清單失敗')}</p>`;
+    showToast(err.message || '讀取喜歡清單失敗', 3600);
+  }
+}
+
+function renderAccountLiked() {
+  const tracks = accountLiked.tracks;
+  els.likedCountNote.textContent = tracks.length ? `已載入 ${tracks.length} 首喜歡曲目` : '您的喜歡清單';
+  if (!tracks.length) {
+    els.ytLikedList.innerHTML = '<p class="list-empty">找不到可播放的喜歡曲目</p>';
+    els.btnLikedMore.hidden = true;
+    return;
+  }
+  els.ytLikedList.innerHTML = tracks
+    .map((t, idx) => {
+      const meta = parseTrackMetadata(t.title, t.author);
+      return `
+        <button type="button" class="track-item" data-liked-idx="${idx}">
+          <div class="track-thumb-wrap">
+            <img class="track-thumb" src="${escapeHtml(t.thumb)}" alt="" loading="lazy">
+          </div>
+          <div class="track-info">
+            <div class="track-name">${escapeHtml(meta.cleanDisplayTitle)}</div>
+            <div class="track-artist">${escapeHtml(meta.cleanDisplayArtist)}</div>
+          </div>
+          <span class="track-tag">播放</span>
+        </button>
+      `;
+    })
+    .join('');
+  els.btnLikedMore.hidden = !accountLiked.nextPageToken;
+}
+
+async function runAccountMusicSearch(query) {
+  const q = (query || '').trim();
+  if (!q) return;
+  els.ytSearchResults.innerHTML = '<p class="list-empty">搜尋 YouTube 音樂中…</p>';
+  try {
+    accountSearchResults = await ytAccount.searchMusic(q);
+    if (!accountSearchResults.length) {
+      els.ytSearchResults.innerHTML = '<p class="list-empty">找不到相符的可嵌入音樂，請換個關鍵字試試</p>';
+      return;
+    }
+    els.ytSearchResults.innerHTML = accountSearchResults
+      .map((t, idx) => {
+        const meta = parseTrackMetadata(t.title, t.author);
+        return `
+          <div class="track-row-wrap">
+            <button type="button" class="track-item" data-search-play-idx="${idx}">
+              <div class="track-thumb-wrap">
+                <img class="track-thumb" src="${escapeHtml(t.thumb)}" alt="" loading="lazy">
+              </div>
+              <div class="track-info">
+                <div class="track-name">${escapeHtml(meta.cleanDisplayTitle)}</div>
+                <div class="track-artist">${escapeHtml(meta.cleanDisplayArtist)}</div>
+              </div>
+            </button>
+            <button type="button" class="btn-inline-enqueue" data-search-add-idx="${idx}" title="加入待播清單" aria-label="加入待播清單">＋</button>
+          </div>
+        `;
+      })
+      .join('');
+  } catch (err) {
+    els.ytSearchResults.innerHTML = `<p class="list-empty">${escapeHtml(err.message || '搜尋失敗')}</p>`;
+    showToast(err.message || '搜尋失敗', 3600);
+  }
+}
+
+function playAccountTrackList(tracks, startIdx, label) {
+  if (!tracks || !tracks.length) return;
+  setCapsuleExpanded(false);
+  els.welcomeStage.hidden = true;
+  els.lyricsScroll.hidden = false;
+  player.loadCustomQueue(tracks, startIdx);
+  if (label) showToast(label);
+}
+
+function bindAccountEvents() {
+  // Open Account sheet / library entry points
+  els.btnWelcomeAccount.addEventListener('click', () => {
+    if (ytAccount.isSignedIn()) {
+      setCapsuleExpanded(true);
+      switchCapsuleTab('account');
+    } else {
+      openSheet(els.sheetAccount);
+    }
+  });
+  els.btnCapAccount.addEventListener('click', () => openSheet(els.sheetAccount));
+  els.btnPaneOpenAccount.addEventListener('click', () => openSheet(els.sheetAccount));
+  els.btnAccountManage.addEventListener('click', () => openSheet(els.sheetAccount));
+  els.btnSettingsAccount.addEventListener('click', () => openSheet(els.sheetAccount));
+
+  els.btnSheetOpenLibrary.addEventListener('click', () => {
+    closeAllSheets(false);
+    setCapsuleExpanded(true);
+    switchCapsuleTab('account');
+  });
+
+  // Copy origin / redirect URI / setup URL buttons
+  const copyText = async (text, okMsg) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(okMsg);
+    } catch {
+      showToast('請長按反白文字手動複製');
+    }
+  };
+  els.btnCopyOrigin.addEventListener('click', () => copyText(getExpectedOrigin(), '已複製 JavaScript 來源網址'));
+  els.btnCopyRedirect.addEventListener('click', () => copyText(getExpectedRedirectUri(), '已複製重新導向 URI'));
+  els.btnSheetCopySetupUrl.addEventListener('click', () => {
+    const cid = getSavedClientId();
+    if (!cid) return;
+    const setupUrl = `${getExpectedRedirectUri()}?client_id=${encodeURIComponent(cid)}`;
+    copyText(setupUrl, '已複製快速設定網址，貼到主畫面或新裝置即可免重填 Client ID');
+  });
+
+  // Google Sign-In (GIS Popup primary)
+  els.oauthForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const cid = els.googleClientIdInput.value.trim();
+    if (!isValidClientId(cid)) {
+      showToast('請填入有效的 Google OAuth Client ID（結尾為 .apps.googleusercontent.com）', 3600);
+      els.googleClientIdInput.focus();
+      return;
+    }
+    els.btnGoogleSignIn.disabled = true;
+    els.btnGoogleSignIn.textContent = '連線 Google 授權中…';
+    try {
+      await ytAccount.signInPopup(cid);
+      closeAllSheets(false);
+      setCapsuleExpanded(true);
+      switchCapsuleTab('account');
+      showToast('已成功連結 Google / YouTube 帳號！');
+    } catch (err) {
+      showToast(err.message || 'Google 登入失敗', 4200);
+    } finally {
+      els.btnGoogleSignIn.disabled = false;
+      els.btnGoogleSignIn.textContent = '使用 Google 帳號登入';
+    }
+  });
+
+  // Google Sign-In (Redirect fallback for iPhone popup-blocked browsers)
+  els.btnGoogleSignInRedirect.addEventListener('click', () => {
+    const cid = els.googleClientIdInput.value.trim();
+    if (!isValidClientId(cid)) {
+      showToast('請先填入有效的 Google OAuth Client ID', 3400);
+      els.googleClientIdInput.focus();
+      return;
+    }
+    try {
+      ytAccount.signInRedirect(cid);
+    } catch (err) {
+      showToast(err.message || '無法啟動跳轉登入', 3600);
+    }
+  });
+
+  // Sign out
+  els.btnGoogleSignOut.addEventListener('click', () => {
+    ytAccount.signOut();
+    accountPlaylists = [];
+    accountLiked = { tracks: [], nextPageToken: '', totalResults: 0 };
+    accountSearchResults = [];
+    els.ytPlaylistDetail.hidden = true;
+    els.ytPlaylistsList.hidden = false;
+    showToast('已登出 Google 帳號');
+  });
+
+  // Sub-tabs inside "我的音樂"
+  document.querySelectorAll('.subtab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => switchAccountSubtab(btn.dataset.subtab));
+  });
+
+  els.btnAccountRefresh.addEventListener('click', () => {
+    ytAccount.clearDataCache();
+    loadActiveAccountSubtab(true);
+    showToast('正在重新同步您的 YouTube 音樂資料…');
+  });
+
+  // Playlists list -> open detail
+  els.ytPlaylistsList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-yt-pl-idx]');
+    if (!btn) return;
+    const pl = accountPlaylists[parseInt(btn.dataset.ytPlIdx, 10)];
+    if (pl) openPlaylistDetail(pl, false);
+  });
+
+  els.btnPlaylistBack.addEventListener('click', () => {
+    els.ytPlaylistDetail.hidden = true;
+    els.ytPlaylistsList.hidden = false;
+  });
+
+  els.btnDetailPlayAll.addEventListener('click', () => {
+    playAccountTrackList(
+      activePlaylistDetail.tracks,
+      0,
+      `開始連播歌單「${activePlaylistDetail.title}」（${activePlaylistDetail.tracks.length} 首）`
+    );
+  });
+
+  els.btnDetailMore.addEventListener('click', () => {
+    if (activePlaylistDetail.id && activePlaylistDetail.nextPageToken) {
+      openPlaylistDetail({ id: activePlaylistDetail.id, title: activePlaylistDetail.title }, true);
+    }
+  });
+
+  els.ytPlaylistTracks.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pl-track-idx]');
+    if (!btn) return;
+    const idx = parseInt(btn.dataset.plTrackIdx, 10);
+    playAccountTrackList(activePlaylistDetail.tracks, idx, '');
+  });
+
+  // Liked Music interactions
+  els.btnLikedPlayAll.addEventListener('click', () => {
+    playAccountTrackList(accountLiked.tracks, 0, `開始連播「喜歡的音樂」（${accountLiked.tracks.length} 首）`);
+  });
+
+  els.btnLikedMore.addEventListener('click', () => {
+    if (accountLiked.nextPageToken) loadAccountLiked(false, true);
+  });
+
+  els.ytLikedList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-liked-idx]');
+    if (!btn) return;
+    const idx = parseInt(btn.dataset.likedIdx, 10);
+    playAccountTrackList(accountLiked.tracks, idx, '');
+  });
+
+  // In-app Music Search
+  els.ytMusicSearchForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    runAccountMusicSearch(els.ytMusicSearchInput.value);
+  });
+
+  els.ytSearchResults.addEventListener('click', (e) => {
+    const addBtn = e.target.closest('[data-search-add-idx]');
+    if (addBtn) {
+      const t = accountSearchResults[parseInt(addBtn.dataset.searchAddIdx, 10)];
+      if (t) player.addToQueue(t.videoId, { title: t.title, author: t.author });
+      return;
+    }
+    const playBtn = e.target.closest('[data-search-play-idx]');
+    if (playBtn) {
+      const idx = parseInt(playBtn.dataset.searchPlayIdx, 10);
+      const t = accountSearchResults[idx];
+      if (t) {
+        playAccountTrackList([t], 0, '');
+      }
     }
   });
 }

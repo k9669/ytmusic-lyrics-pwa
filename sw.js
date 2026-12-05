@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ytm-lyrics-pwa-v1';
+const CACHE_NAME = 'ytm-lyrics-pwa-v2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const APP_SHELL = [
   './js/color-engine.js',
   './js/lrc-engine.js',
   './js/translate-engine.js',
+  './js/youtube-auth.js',
   './js/player-engine.js',
   './js/renderer.js',
   './js/app.js',

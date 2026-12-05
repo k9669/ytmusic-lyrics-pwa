@@ -103,19 +103,91 @@
             </div>
           </form>
 
-          <!-- Capsule Tabs: Queue / Demos / Recent -->
-          <div class="capsule-tabs" role="tablist">
+          <!-- Capsule Tabs: Queue / My Music / Demos / Recent -->
+          <div class="capsule-tabs is-4col" role="tablist">
             <button type="button" class="capsule-tab is-active" data-tab="queue" role="tab" aria-selected="true">
-              待播清單 <span class="tab-count" id="queue-count">0</span>
+              待播 <span class="tab-count" id="queue-count">0</span>
             </button>
-            <button type="button" class="capsule-tab" data-tab="demos" role="tab" aria-selected="false">快速試聽</button>
-            <button type="button" class="capsule-tab" data-tab="history" role="tab" aria-selected="false">最近播放</button>
+            <button type="button" class="capsule-tab" data-tab="account" role="tab" aria-selected="false">
+              我的音樂 <span class="auth-dot" id="tab-auth-dot" hidden></span>
+            </button>
+            <button type="button" class="capsule-tab" data-tab="demos" role="tab" aria-selected="false">試聽</button>
+            <button type="button" class="capsule-tab" data-tab="history" role="tab" aria-selected="false">紀錄</button>
           </div>
 
           <!-- Tab: Playlist / Queue -->
           <div class="capsule-tab-pane is-active" id="pane-queue" role="tabpanel">
             <div class="track-list" id="queue-list">
               <p class="list-empty">貼上 YouTube Music 歌單連結，或加入多首單曲建立待播清單</p>
+            </div>
+          </div>
+
+          <!-- Tab: Signed-in YouTube Account Library & Search -->
+          <div class="capsule-tab-pane" id="pane-account" role="tabpanel" hidden>
+            <!-- Signed Out Prompt -->
+            <div class="account-cta-box" id="account-signed-out">
+              <p class="account-cta-title">連結您的 Google / YouTube 帳號</p>
+              <p class="account-cta-desc">同步公開與私人歌單、「喜歡的音樂」清單，並可直接在頁內搜尋歌曲播放。</p>
+              <button type="button" class="btn-account-connect" id="btn-pane-open-account">連結帳號 / 3 分鐘設定教學</button>
+            </div>
+
+            <!-- Signed In Hub -->
+            <div class="account-hub" id="account-signed-in" hidden>
+              <div class="account-mini-bar">
+                <div class="account-mini-user">
+                  <img class="account-avatar" id="cap-account-avatar" src="./icons/icon-192.png" alt="">
+                  <span class="account-name" id="cap-account-name">已連結 YouTube</span>
+                </div>
+                <div class="account-mini-actions">
+                  <button type="button" class="mini-pill-btn" id="btn-account-refresh" title="重新整理歌單與喜歡清單">重整</button>
+                  <button type="button" class="mini-pill-btn" id="btn-account-manage">帳號</button>
+                </div>
+              </div>
+
+              <div class="account-subtabs" role="tablist">
+                <button type="button" class="subtab-btn is-active" data-subtab="playlists">我的歌單</button>
+                <button type="button" class="subtab-btn" data-subtab="liked">喜歡的音樂</button>
+                <button type="button" class="subtab-btn" data-subtab="search">搜尋歌曲</button>
+              </div>
+
+              <!-- Subtab: Playlists List & Detail -->
+              <div class="account-subpane" id="subpane-playlists">
+                <div class="track-list" id="yt-playlists-list">
+                  <p class="list-empty">載入您的歌單中…</p>
+                </div>
+                <div class="playlist-detail-view" id="yt-playlist-detail" hidden>
+                  <div class="detail-bar">
+                    <button type="button" class="detail-back-btn" id="btn-playlist-back">← 歌單</button>
+                    <span class="detail-title" id="detail-playlist-title">歌單曲目</span>
+                    <button type="button" class="btn-demo-all" id="btn-detail-play-all">全部連播</button>
+                  </div>
+                  <div class="track-list" id="yt-playlist-tracks"></div>
+                  <button type="button" class="btn-load-more" id="btn-detail-more" hidden>載入更多曲目</button>
+                </div>
+              </div>
+
+              <!-- Subtab: Liked Music -->
+              <div class="account-subpane" id="subpane-liked" hidden>
+                <div class="demo-header-row">
+                  <span class="demo-note" id="liked-count-note">您的喜歡清單</span>
+                  <button type="button" class="btn-demo-all" id="btn-liked-play-all">全部連播</button>
+                </div>
+                <div class="track-list" id="yt-liked-list">
+                  <p class="list-empty">載入喜歡的音樂中…</p>
+                </div>
+                <button type="button" class="btn-load-more" id="btn-liked-more" hidden>載入更多喜歡曲目</button>
+              </div>
+
+              <!-- Subtab: In-App Music Search -->
+              <div class="account-subpane" id="subpane-search" hidden>
+                <form class="yt-search-form" id="yt-music-search-form">
+                  <input type="search" id="yt-music-search-input" class="yt-search-input" placeholder="輸入歌名或歌手直接搜歌…" enterkeyhint="search">
+                  <button type="submit" class="yt-search-submit">搜尋</button>
+                </form>
+                <div class="track-list" id="yt-search-results">
+                  <p class="list-empty">輸入關鍵字搜尋可播放的 YouTube 音樂</p>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -136,18 +208,22 @@
           </div>
 
           <!-- Capsule Quick Utility Footer -->
-          <div class="capsule-footer">
+          <div class="capsule-footer is-4col">
+            <button type="button" class="cap-chip" id="btn-cap-account">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.8 4.6-5.5 8-5.5s6.4 1.7 8 5.5" stroke-linecap="round"/></svg>
+              <span id="cap-account-chip-label">帳號</span>
+            </button>
             <button type="button" class="cap-chip" id="btn-cap-video">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 9l5 3-5 3V9z" fill="currentColor" stroke="none"/></svg>
-              <span>影片畫面</span>
+              <span>影片</span>
             </button>
             <button type="button" class="cap-chip" id="btn-cap-share">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v13" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span>分享連結</span>
+              <span>分享</span>
             </button>
             <button type="button" class="cap-chip" id="btn-cap-ios">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2" stroke-linecap="round"/></svg>
-              <span>加到主畫面</span>
+              <span>主畫面</span>
             </button>
           </div>
         </div>
@@ -161,7 +237,7 @@
         <div class="welcome-card">
           <img class="welcome-icon" src="./icons/icon-192.png" alt="YTM 靈動歌詞圖示" width="68" height="68">
           <h1 class="welcome-heading">YouTube Music 靈動歌詞</h1>
-          <p class="welcome-desc">貼上單曲或歌單連結，即刻享受專輯流光景深、LRCLIB 逐字卡拉 OK 輝光、繁中雙語翻譯與日韓華羅馬拼音。</p>
+          <p class="welcome-desc">貼上單曲或歌單連結，或連結 YouTube 帳號同步歌單，即刻享受專輯流光景深與逐字卡拉 OK 輝光。</p>
 
           <form class="welcome-form" id="welcome-form" autocomplete="off">
             <input
@@ -178,6 +254,11 @@
               <button type="submit" class="btn-glass-primary">開始播放</button>
             </div>
           </form>
+
+          <button type="button" class="welcome-account-btn" id="btn-welcome-account">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.8 4.6-5.5 8-5.5s6.4 1.7 8 5.5" stroke-linecap="round"/></svg>
+            <span id="welcome-account-label">連結 Google / YouTube 帳號（同步私人歌單・喜歡・搜歌）</span>
+          </button>
 
           <div class="welcome-demos">
             <div class="welcome-demos-head">
@@ -398,9 +479,108 @@
       </div>
 
       <div class="setting-actions">
+        <button type="button" class="btn-setting-action" id="btn-settings-account">連結 / 管理 Google YouTube 帳號</button>
         <button type="button" class="btn-setting-action" id="btn-settings-ios">查看 iPhone 加入主畫面教學</button>
         <button type="button" class="btn-setting-action is-danger" id="btn-clear-cache">清除翻譯與歷史快取</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Bottom Sheet: Google / YouTube Account OAuth & 3-Minute Setup Wizard -->
+  <div class="modal-sheet" id="sheet-account" role="dialog" aria-modal="true" aria-labelledby="sheet-account-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="sheet-account-title">連結 Google / YouTube 帳號</h2>
+      <button type="button" class="sheet-close" data-close-sheet="sheet-account" aria-label="關閉">完成</button>
+    </div>
+    <div class="sheet-scroll account-sheet-body">
+      <!-- Signed-in Profile Card -->
+      <div class="profile-card" id="sheet-profile-card" hidden>
+        <div class="profile-card-top">
+          <img class="profile-avatar-lg" id="sheet-profile-avatar" src="./icons/icon-192.png" alt="">
+          <div class="profile-card-meta">
+            <div class="profile-card-name" id="sheet-profile-name">已連結 YouTube 帳號</div>
+            <div class="profile-card-sub" id="sheet-profile-sub">授權有效中・可同步私人歌單與喜歡的音樂</div>
+          </div>
+        </div>
+        <div class="profile-card-btns">
+          <button type="button" class="btn-glass-primary" id="btn-sheet-open-library">開啟我的音樂庫</button>
+          <button type="button" class="btn-glass-secondary" id="btn-sheet-copy-setup-url">複製免重填網址（給主畫面用）</button>
+          <button type="button" class="btn-setting-action is-danger" id="btn-google-signout">登出 Google 帳號</button>
+        </div>
+      </div>
+
+      <!-- Client ID & Sign-in Form -->
+      <form class="oauth-form" id="oauth-form" autocomplete="off">
+        <label class="field-label" for="google-client-id-input">Google OAuth 2.0 用戶端 ID（Client ID）</label>
+        <input
+          type="text"
+          id="google-client-id-input"
+          class="welcome-input"
+          placeholder="1234567890-xxxx.apps.googleusercontent.com"
+          spellcheck="false"
+          autocomplete="off"
+        >
+        <p class="field-hint">僅儲存在您的瀏覽器本機；Client ID 為公開應用程式識別碼，不會接觸您的 Google 密碼。</p>
+        <button type="submit" class="btn-glass-primary btn-full" id="btn-google-signin">使用 Google 帳號登入</button>
+        <button type="button" class="btn-glass-secondary btn-full" id="btn-google-signin-redirect">iPhone 彈窗受阻？改用跳轉頁面登入</button>
+      </form>
+
+      <!-- 3-Minute Setup Guide -->
+      <details class="setup-wizard" id="setup-wizard" open>
+        <summary class="setup-wizard-summary">3 分鐘免費取得 Client ID 教學（永久免費・免送審）</summary>
+        <div class="setup-wizard-content">
+          <p class="wizard-intro">純前端 GitHub Pages 無中央伺服器，只要建立一次自己的免費 Google Cloud 用戶端 ID 並加入自己為測試使用者，就能永久私用同步所有歌單與喜歡的音樂：</p>
+
+          <div class="copy-box-group">
+            <div class="copy-box">
+              <div class="copy-box-text">
+                <span class="copy-label">已授權的 JavaScript 來源</span>
+                <code id="display-js-origin">https://k9669.github.io</code>
+              </div>
+              <button type="button" class="btn-copy-mini" id="btn-copy-origin">複製</button>
+            </div>
+            <div class="copy-box">
+              <div class="copy-box-text">
+                <span class="copy-label">已授權的重新導向 URI</span>
+                <code id="display-redirect-uri">https://k9669.github.io/ytmusic-lyrics-pwa/</code>
+              </div>
+              <button type="button" class="btn-copy-mini" id="btn-copy-redirect">複製</button>
+            </div>
+          </div>
+
+          <ol class="ios-steps wizard-steps">
+            <li>
+              <span class="step-num">1</span>
+              <div>
+                <strong>啟用 YouTube Data API v3</strong>
+                <p>前往 <a class="ext-link" href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud Console</a> 建立新專案（例如 <code>ytm-lyrics</code>），點選「啟用」YouTube Data API v3。</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-num">2</span>
+              <div>
+                <strong>設定 OAuth 同意畫面（測試模式）</strong>
+                <p>左側選「API 和服務 → OAuth 同意畫面」，對象選 <strong>外部（External）</strong>，填完名稱後到「目標對象 / 測試使用者」加入您自己的 Gmail（不需按發布，完全免費）。</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-num">3</span>
+              <div>
+                <strong>建立網頁應用程式 OAuth 用戶端 ID</strong>
+                <p>前往 <a class="ext-link" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">憑證頁面</a> →「建立憑證 → OAuth 用戶端 ID」→ 類型選 <strong>網頁應用程式</strong>，貼上上方兩個網址後按建立。</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-num">4</span>
+              <div>
+                <strong>貼回 Client ID 並登入</strong>
+                <p>將產生的 <code>...apps.googleusercontent.com</code> 貼到上方欄位，點「使用 Google 帳號登入」授權唯讀權限即可！</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </details>
     </div>
   </div>
 
